@@ -1,0 +1,1719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SVIT Student Management System — Java OOP Micro Project</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    @media print {
+      body {
+        background: #ffffff !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-sheet {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased selection:bg-indigo-100 selection:text-indigo-900">
+  <div id="root" class="min-h-screen flex flex-col">
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-indigo-950 text-amber-300 flex items-center justify-center shrink-0 shadow-sm">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+              <path d="M6 12v5c0 1.66 2.69 3 6 3s6-1.34 6-3v-5" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 truncate">
+                SVIT Student Management System
+              </h1>
+              <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-900 border border-indigo-200">
+                ISE · Java OOP
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 truncate">
+              Academic Records, Ward Portal &amp; Parent Alerts · Guide: Prof. Swathi S
+            </p>
+          </div>
+        </div>
+        <div id="headerActions" class="flex items-center gap-2"></div>
+      </div>
+    </header>
+
+    <div id="bannerSlot" class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 hidden no-print"></div>
+
+    <div id="reportModal" class="fixed inset-0 z-50 bg-slate-950/60 hidden items-center justify-center p-4 overflow-y-auto">
+      <div id="reportModalCard" class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full my-8 overflow-hidden print-sheet"></div>
+    </div>
+
+    <main id="mainSlot" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8"></main>
+
+    <footer class="bg-white border-t border-slate-200 py-4 px-4 sm:px-6 lg:px-8 text-xs text-slate-500 no-print">
+      <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+        <span>Sai Vidya Institute of Technology (SVIT) · Dept. of Information Science &amp; Engineering · Guided by Prof. Swathi S</span>
+        <span>Project Team: Mohamed Ismail Ahmed · Mohamed Raiyaan F · Mohamed Atif</span>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'svit_sms_prototype_clean_v1';
+      const ATT_CUTOFF = 75;
+      const CIE_MAX = 50;
+      const SEE_MAX = 100;
+      const LOW_CIE_PCT = 60;
+      const SEE_PASS = 35;
+
+      const ADMIN_ACCOUNT = {
+        id: 'admin@svit.edu',
+        password: 'admin123',
+        name: 'Prof. Swathi S (Admin & Guide)',
+        department: 'Information Science & Engineering (ISE)'
+      };
+
+      const SUBJECT_TEMPLATES = [
+        { code: 'BCS401', name: 'Analysis & Design of Algorithms', credits: 4, conducted: 40 },
+        { code: 'BCS402', name: 'Microcontrollers & Embedded Systems', credits: 3, conducted: 38 },
+        { code: 'BCS403', name: 'Database Management Systems', credits: 4, conducted: 42 },
+        { code: 'BOOP404', name: 'Object Oriented Programming (Java)', credits: 4, conducted: 40 }
+      ];
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function computeGrade(totalOutOf150, failed) {
+        if (failed) return { grade: 'F', gp: 0 };
+        const pct = (totalOutOf150 / 150) * 100;
+        if (pct >= 90) return { grade: 'O', gp: 10 };
+        if (pct >= 80) return { grade: 'A+', gp: 9 };
+        if (pct >= 70) return { grade: 'A', gp: 8 };
+        if (pct >= 60) return { grade: 'B+', gp: 7 };
+        if (pct >= 50) return { grade: 'B', gp: 6 };
+        return { grade: 'C', gp: 5 };
+      }
+
+      function normalizeSubjectItem(raw, fallbackPass) {
+        const tpl = SUBJECT_TEMPLATES.find((t) => t.code === raw.code) || {
+          code: raw.code || 'SUB101',
+          name: raw.name || 'Core Course',
+          credits: Number(raw.credits) || 4,
+          conducted: 40
+        };
+        const conducted = Math.max(1, Math.round(Number(raw.conducted) || tpl.conducted));
+        const attended = Math.max(0, Math.min(conducted, Math.round(Number(raw.attended) || 0)));
+        const attendancePct = Math.round((attended / conducted) * 100);
+        const cieMarks = Math.max(0, Math.min(CIE_MAX, Math.round(Number(raw.cieMarks) || 0)));
+        const seeMarks = Math.max(0, Math.min(SEE_MAX, Math.round(Number(raw.seeMarks) || 0)));
+
+        const isFailed = seeMarks < SEE_PASS || raw.status === 'Fail' || (fallbackPass === 'Fail' && Boolean(raw.forceFail));
+        const { grade, gp } = computeGrade(cieMarks + seeMarks, isFailed);
+
+        return {
+          code: tpl.code,
+          name: raw.name || tpl.name,
+          credits: Number(raw.credits) || tpl.credits,
+          conducted,
+          attended,
+          attendancePct,
+          cieMarks,
+          seeMarks,
+          grade,
+          gradePoint: gp,
+          status: isFailed ? 'Fail' : 'Pass',
+          forceFail: Boolean(raw.forceFail)
+        };
+      }
+
+      function recomputeStudent(st) {
+        const subjects = (st.subjects || []).map((sub, i) =>
+          normalizeSubjectItem(
+            {
+              ...sub,
+              forceFail: i === 1 && st.semesterStatus === 'Fail' && Number(sub.seeMarks) >= SEE_PASS
+            },
+            st.semesterStatus
+          )
+        );
+
+        const totalCond = subjects.reduce((a, b) => a + b.conducted, 0);
+        const totalAtt = subjects.reduce((a, b) => a + b.attended, 0);
+        const attendance = totalCond > 0 ? Math.round((totalAtt / totalCond) * 100) : 0;
+
+        const cieMarks = subjects.length > 0 ? Math.round(subjects.reduce((a, b) => a + b.cieMarks, 0) / subjects.length) : 0;
+        const seeMarks = subjects.length > 0 ? Math.round(subjects.reduce((a, b) => a + b.seeMarks, 0) / subjects.length) : 0;
+
+        const creditsSum = subjects.reduce((a, b) => a + b.credits, 0) || 1;
+        const gpSum = subjects.reduce((a, b) => a + b.gradePoint * b.credits, 0);
+        const sgpa = Number((gpSum / creditsSum).toFixed(2));
+        const cgpa = Number(Math.min(10, Math.max(0, sgpa - 0.1)).toFixed(2));
+
+        const anySubFail = subjects.some((s) => s.status !== 'Pass');
+        const semesterStatus = anySubFail || st.semesterStatus === 'Fail' ? 'Fail' : 'Pass';
+
+        return {
+          ...st,
+          attendance,
+          cieMarks,
+          seeMarks,
+          sgpa,
+          cgpa,
+          semesterStatus,
+          subjects
+        };
+      }
+
+      function createSubjectsFromMetrics(attPct, cieAvg, seeAvg, status) {
+        const aBase = Math.max(0, Math.min(100, Number(attPct) || 0));
+        const cBase = Math.max(0, Math.min(CIE_MAX, Number(cieAvg) || 0));
+        const sBase = Math.max(0, Math.min(SEE_MAX, Number(seeAvg) || 0));
+
+        const dAtt = [2, -4, 3, -1];
+        const dCie = [3, -4, 2, -1];
+        const dSee = [4, -6, 3, -1];
+
+        return SUBJECT_TEMPLATES.map((tpl, idx) => {
+          const subAtt = Math.max(0, Math.min(100, Math.round(aBase + dAtt[idx])));
+          const attended = Math.min(tpl.conducted, Math.round((subAtt / 100) * tpl.conducted));
+          const cieMarks = Math.max(0, Math.min(CIE_MAX, Math.round(cBase + dCie[idx])));
+          const seeMarks = Math.max(0, Math.min(SEE_MAX, Math.round(sBase + dSee[idx])));
+          const forceFail = status === 'Fail' && idx === 1;
+
+          return normalizeSubjectItem(
+            {
+              code: tpl.code,
+              name: tpl.name,
+              credits: tpl.credits,
+              conducted: tpl.conducted,
+              attended,
+              cieMarks,
+              seeMarks,
+              forceFail
+            },
+            status
+          );
+        });
+      }
+
+      function buildInitialState() {
+        const seeded = [
+          {
+            usn: '1VA25IS066',
+            name: 'Mohamed Ismail Ahmed',
+            semester: '4th Sem · Sec A',
+            branch: 'Information Science & Engineering',
+            guide: 'Prof. Swathi S',
+            email: '1va25is066@svit.edu.in',
+            semesterStatus: 'Pass',
+            subjects: createSubjectsFromMetrics(85, 42, 80, 'Pass'),
+            studentLogin: { id: '1VA25IS066', password: 'stu066' },
+            parentLogin: {
+              id: 'parent.066@svit.edu',
+              password: 'par066',
+              name: 'Mr. Ismail Ahmed',
+              phone: '+91 98450 22066'
+            }
+          },
+          {
+            usn: '1VA25IS067',
+            name: 'Mohamed Atif',
+            semester: '4th Sem · Sec A',
+            branch: 'Information Science & Engineering',
+            guide: 'Prof. Swathi S',
+            email: '1va25is067@svit.edu.in',
+            semesterStatus: 'Pass',
+            subjects: createSubjectsFromMetrics(68, 22, 58, 'Pass'),
+            studentLogin: { id: '1VA25IS067', password: 'stu067' },
+            parentLogin: {
+              id: 'parent.067@svit.edu',
+              password: 'par067',
+              name: 'Mrs. Farhana Atif',
+              phone: '+91 98450 22067'
+            }
+          },
+          {
+            usn: '1VA25IS068',
+            name: 'Mohamed Raiyaan F',
+            semester: '4th Sem · Sec A',
+            branch: 'Information Science & Engineering',
+            guide: 'Prof. Swathi S',
+            email: '1va25is068@svit.edu.in',
+            semesterStatus: 'Fail',
+            subjects: createSubjectsFromMetrics(80, 36, 30, 'Fail'),
+            studentLogin: { id: '1VA25IS068', password: 'stu068' },
+            parentLogin: {
+              id: 'parent.068@svit.edu',
+              password: 'par068',
+              name: 'Mr. Farooq Raiyaan',
+              phone: '+91 98450 22068'
+            }
+          }
+        ].map(recomputeStudent);
+
+        return {
+          session: null,
+          adminTab: 'roster',
+          parentTab: 'overview',
+          reportUsn: null,
+          login: {
+            role: 'admin',
+            userId: 'admin@svit.edu',
+            password: ''
+          },
+          search: '',
+          riskFilter: 'ALL',
+          editingUsn: null,
+          editDraft: null,
+          addDraft: {
+            usn: '',
+            name: '',
+            semester: '4th Sem · Sec A',
+            branch: 'Information Science & Engineering',
+            attendance: '72',
+            cieMarks: '26',
+            seeMarks: '65',
+            semesterStatus: 'Pass',
+            parentName: '',
+            parentEmail: '',
+            parentPhone: '',
+            studentPassword: '',
+            parentPassword: ''
+          },
+          mentorNoteDraft: '',
+          mentorNotes: [],
+          students: seeded,
+          alerts: [],
+          banner: null
+        };
+      }
+
+      let state = buildInitialState();
+
+      function persistState() {
+        try {
+          localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({
+              students: state.students,
+              alerts: state.alerts,
+              mentorNotes: state.mentorNotes
+            })
+          );
+        } catch (_err) {}
+      }
+
+      function restoreState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.students) && parsed.students.length > 0) {
+            state.students = parsed.students.map(recomputeStudent);
+            state.alerts = Array.isArray(parsed.alerts) ? parsed.alerts : [];
+            state.mentorNotes = Array.isArray(parsed.mentorNotes) ? parsed.mentorNotes : [];
+          }
+        } catch (_err) {}
+      }
+
+      function setBanner(tone, title, text) {
+        state.banner = { tone, title, text };
+      }
+
+      function clearBanner() {
+        state.banner = null;
+        renderAll();
+      }
+
+      function detectRisks(student) {
+        const list = [];
+        const att = Number(student.attendance);
+        const lowSubs = (student.subjects || []).filter((s) => s.attendancePct < ATT_CUTOFF);
+        if (att < ATT_CUTOFF || lowSubs.length > 0) {
+          list.push({
+            code: 'LOW_ATTENDANCE',
+            label: 'Low Attendance (<75%)',
+            message: `Your child's attendance (${att}%) is below the ${ATT_CUTOFF}% minimum requirement. Please check the parent portal for details.`
+          });
+        }
+
+        const failSubs = (student.subjects || []).filter((s) => s.status !== 'Pass' || s.seeMarks < SEE_PASS);
+        if (student.semesterStatus === 'Fail' || failSubs.length > 0) {
+          list.push({
+            code: 'FAILED_RESULT',
+            label: 'Failed Result Alert',
+            message: `Academic alert for ${student.name} (${student.usn}): Semester/course result is marked FAIL. Contact Prof. Swathi S.`
+          });
+        }
+
+        const ciePct = ((Number(student.cieMarks) || 0) / CIE_MAX) * 100;
+        if (ciePct < LOW_CIE_PCT) {
+          list.push({
+            code: 'LOW_CIE',
+            label: 'Low Performance (<60% CIE)',
+            message: `Academic alert for ${student.name} (${student.usn}): Internal CIE average is ${student.cieMarks}/${CIE_MAX} (${Math.round(ciePct)}%), below 60%.`
+          });
+        }
+
+        return list;
+      }
+
+      function syncAlerts(notifyNew) {
+        const prevMap = new Map();
+        state.alerts.forEach((a) => prevMap.set(`${a.usn}__${a.code}`, a));
+
+        const updated = [];
+        let created = 0;
+
+        state.students.forEach((st) => {
+          const risks = detectRisks(st);
+          risks.forEach((rk, i) => {
+            const key = `${st.usn}__${rk.code}`;
+            const old = prevMap.get(key);
+            if (old) {
+              updated.push({
+                ...old,
+                studentName: st.name,
+                parentId: st.parentLogin.id,
+                parentName: st.parentLogin.name,
+                parentPhone: st.parentLogin.phone,
+                label: rk.label,
+                message: rk.message
+              });
+            } else {
+              created += 1;
+              updated.push({
+                id: `ALT-${st.usn}-${rk.code}-${Date.now()}-${i}`,
+                usn: st.usn,
+                studentName: st.name,
+                parentId: st.parentLogin.id,
+                parentName: st.parentLogin.name,
+                parentPhone: st.parentLogin.phone,
+                code: rk.code,
+                label: rk.label,
+                message: rk.message,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                dispatchLog: 'Email & WhatsApp Ready',
+                read: false,
+                acked: false,
+                ackedAt: ''
+              });
+            }
+          });
+        });
+
+        state.alerts = updated;
+        persistState();
+
+        if (notifyNew && created > 0) {
+          setBanner('warn', 'Parent Alert Generated', `${created} new academic alert(s) triggered for linked parent portal(s).`);
+        }
+      }
+
+      function copyCreds(text, label) {
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).catch(() => {});
+          }
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          setBanner('ok', 'Copied', `${label}: ${text}`);
+          renderAll();
+        } catch (_e) {
+          setBanner('info', label, text);
+          renderAll();
+        }
+      }
+
+      window.smsApp = {
+        setLoginRole(role) {
+          state.login.role = role;
+          if (role === 'admin') {
+            state.login.userId = ADMIN_ACCOUNT.id;
+            state.login.password = '';
+          } else if (role === 'student') {
+            state.login.userId = state.students[0] ? state.students[0].studentLogin.id : '';
+            state.login.password = '';
+          } else {
+            const pTarget = state.students.find((s) => s.usn === '1VA25IS068') || state.students[0];
+            state.login.userId = pTarget ? pTarget.parentLogin.id : '';
+            state.login.password = '';
+          }
+          state.banner = null;
+          renderAll();
+        },
+        quickFill(role, id, pw) {
+          state.login.role = role;
+          state.login.userId = id;
+          state.login.password = pw;
+          state.banner = null;
+          renderAll();
+        },
+        setLoginField(field, val) {
+          state.login[field] = val;
+        },
+        submitLogin(ev) {
+          ev.preventDefault();
+          const role = state.login.role;
+          const uid = state.login.userId.trim();
+          const pw = state.login.password;
+
+          if (!uid || !pw) {
+            setBanner('err', 'Login Required', 'Enter both Login ID and Password.');
+            renderAll();
+            return;
+          }
+
+          if (role === 'admin') {
+            if (uid.toLowerCase() === ADMIN_ACCOUNT.id.toLowerCase() && pw === ADMIN_ACCOUNT.password) {
+              state.session = { role: 'admin', userId: ADMIN_ACCOUNT.id, name: ADMIN_ACCOUNT.name };
+              state.adminTab = 'roster';
+              setBanner('ok', 'Admin Signed In', `Welcome, ${ADMIN_ACCOUNT.name}.`);
+              renderAll();
+              return;
+            }
+            setBanner('err', 'Invalid Admin Login', 'Use admin@svit.edu and admin123.');
+            renderAll();
+            return;
+          }
+
+          if (role === 'student') {
+            const st = state.students.find(
+              (s) => s.studentLogin.id.toUpperCase() === uid.toUpperCase() && s.studentLogin.password === pw
+            );
+            if (st) {
+              state.session = { role: 'student', userId: st.studentLogin.id, usn: st.usn, name: st.name };
+              setBanner('ok', 'Student Portal', `Signed in as ${st.name} (${st.usn}).`);
+              renderAll();
+              return;
+            }
+            setBanner('err', 'Student Login Failed', 'Invalid Student ID or password.');
+            renderAll();
+            return;
+          }
+
+          if (role === 'parent') {
+            const ward = state.students.find(
+              (s) => s.parentLogin.id.toLowerCase() === uid.toLowerCase() && s.parentLogin.password === pw
+            );
+            if (ward) {
+              state.alerts.forEach((a) => {
+                if (a.usn === ward.usn) a.read = true;
+              });
+              persistState();
+              state.session = { role: 'parent', userId: ward.parentLogin.id, usn: ward.usn, name: ward.parentLogin.name };
+              state.parentTab = 'overview';
+              setBanner('ok', 'Parent Portal', `Signed in as ${ward.parentLogin.name} for ward ${ward.name}.`);
+              renderAll();
+              return;
+            }
+            setBanner('err', 'Parent Login Failed', 'Invalid Parent ID or password.');
+            renderAll();
+          }
+        },
+        logout() {
+          state.session = null;
+          state.editingUsn = null;
+          state.editDraft = null;
+          state.login.password = '';
+          setBanner('info', 'Signed Out', 'Session closed cleanly.');
+          renderAll();
+        },
+        setAdminTab(tab) {
+          state.adminTab = tab;
+          renderAll();
+        },
+        setParentTab(tab) {
+          state.parentTab = tab;
+          renderAll();
+        },
+        setSearch(val) {
+          state.search = val;
+          renderAll();
+        },
+        setRiskFilter(val) {
+          state.riskFilter = val;
+          renderAll();
+        },
+        setAddField(field, val) {
+          state.addDraft[field] = val;
+        },
+        submitAddStudent(ev) {
+          ev.preventDefault();
+          const d = state.addDraft;
+          const usn = d.usn.trim().toUpperCase();
+          const name = d.name.trim();
+          if (!usn || !name) {
+            setBanner('err', 'Missing Fields', 'Please enter USN and Student Name.');
+            renderAll();
+            return;
+          }
+          if (state.students.some((s) => s.usn.toUpperCase() === usn)) {
+            setBanner('err', 'Duplicate USN', `${usn} already exists.`);
+            renderAll();
+            return;
+          }
+
+          const att = Math.max(0, Math.min(100, Number(d.attendance) || 0));
+          const cie = Math.max(0, Math.min(CIE_MAX, Number(d.cieMarks) || 0));
+          const see = Math.max(0, Math.min(SEE_MAX, Number(d.seeMarks) || 0));
+          const status = d.semesterStatus === 'Fail' ? 'Fail' : 'Pass';
+          const tail = usn.slice(-3) || '001';
+
+          const stuPass = d.studentPassword.trim() || `stu${tail.toLowerCase()}`;
+          const parId = d.parentEmail.trim() || `parent.${tail.toLowerCase()}@svit.edu`;
+          const parPass = d.parentPassword.trim() || `par${tail.toLowerCase()}`;
+
+          const createdStudent = recomputeStudent({
+            usn,
+            name,
+            semester: d.semester.trim() || '4th Sem · Sec A',
+            branch: d.branch.trim() || 'Information Science & Engineering',
+            guide: 'Prof. Swathi S',
+            email: `${usn.toLowerCase()}@svit.edu.in`,
+            semesterStatus: status,
+            subjects: createSubjectsFromMetrics(att, cie, see, status),
+            studentLogin: { id: usn, password: stuPass },
+            parentLogin: {
+              id: parId,
+              password: parPass,
+              name: d.parentName.trim() || `Parent of ${name}`,
+              phone: d.parentPhone.trim() || '+91 98450 30000'
+            }
+          });
+
+          state.students.push(createdStudent);
+          syncAlerts(true);
+
+          state.addDraft = {
+            usn: '',
+            name: '',
+            semester: '4th Sem · Sec A',
+            branch: 'Information Science & Engineering',
+            attendance: '72',
+            cieMarks: '26',
+            seeMarks: '65',
+            semesterStatus: 'Pass',
+            parentName: '',
+            parentEmail: '',
+            parentPhone: '',
+            studentPassword: '',
+            parentPassword: ''
+          };
+          state.adminTab = 'roster';
+          setBanner('ok', 'Student Added', `${name} (${usn}) created · Student: ${usn}/${stuPass} · Parent: ${parId}/${parPass}`);
+          renderAll();
+        },
+        openEdit(usn) {
+          const st = state.students.find((s) => s.usn === usn);
+          if (!st) return;
+          state.editingUsn = usn;
+          state.editDraft = {
+            name: st.name,
+            semester: st.semester,
+            semesterStatus: st.semesterStatus,
+            studentPassword: st.studentLogin.password,
+            parentId: st.parentLogin.id,
+            parentPassword: st.parentLogin.password,
+            subjects: st.subjects.map((sub) => ({ ...sub }))
+          };
+          renderAll();
+        },
+        closeEdit() {
+          state.editingUsn = null;
+          state.editDraft = null;
+          renderAll();
+        },
+        setEditMeta(field, val) {
+          if (!state.editDraft) return;
+          state.editDraft[field] = val;
+          if (field === 'semesterStatus') renderAll();
+        },
+        setEditSub(idx, field, val) {
+          if (!state.editDraft || !state.editDraft.subjects[idx]) return;
+          const copy = { ...state.editDraft.subjects[idx] };
+          if (field === 'attended') {
+            copy.attended = Math.max(0, Math.min(copy.conducted, Number(val) || 0));
+          } else if (field === 'cieMarks') {
+            copy.cieMarks = Math.max(0, Math.min(CIE_MAX, Number(val) || 0));
+          } else if (field === 'seeMarks') {
+            copy.seeMarks = Math.max(0, Math.min(SEE_MAX, Number(val) || 0));
+          }
+          state.editDraft.subjects[idx] = normalizeSubjectItem(copy, state.editDraft.semesterStatus);
+          renderAll();
+        },
+        saveEdit(ev) {
+          ev.preventDefault();
+          const usn = state.editingUsn;
+          const idx = state.students.findIndex((s) => s.usn === usn);
+          if (idx === -1 || !state.editDraft) return;
+          const d = state.editDraft;
+          const prevAlerts = state.alerts.length;
+
+          state.students[idx] = recomputeStudent({
+            ...state.students[idx],
+            name: d.name.trim() || state.students[idx].name,
+            semester: d.semester.trim() || state.students[idx].semester,
+            semesterStatus: d.semesterStatus === 'Fail' ? 'Fail' : 'Pass',
+            subjects: d.subjects,
+            studentLogin: {
+              ...state.students[idx].studentLogin,
+              password: d.studentPassword.trim() || state.students[idx].studentLogin.password
+            },
+            parentLogin: {
+              ...state.students[idx].parentLogin,
+              id: d.parentId.trim() || state.students[idx].parentLogin.id,
+              password: d.parentPassword.trim() || state.students[idx].parentLogin.password
+            }
+          });
+
+          syncAlerts(false);
+          state.editingUsn = null;
+          state.editDraft = null;
+          const added = Math.max(0, state.alerts.length - prevAlerts);
+          setBanner(
+            added > 0 ? 'warn' : 'ok',
+            'Record Updated',
+            `Saved ${state.students[idx].name} (${usn}) · SGPA ${state.students[idx].sgpa}${added > 0 ? ` · ${added} new alert(s)` : ''}.`
+          );
+          renderAll();
+        },
+        dispatchChannel(alertId, channel) {
+          const al = state.alerts.find((a) => a.id === alertId);
+          if (!al) return;
+          const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          al.dispatchLog = `${channel} Sent at ${stamp}`;
+          persistState();
+          setBanner('info', `${channel} Alert Dispatched`, `${channel} notification logged for ${al.parentName} (${al.usn}).`);
+          renderAll();
+        },
+        ackAlert(alertId) {
+          const al = state.alerts.find((a) => a.id === alertId);
+          if (!al) return;
+          al.read = true;
+          al.acked = true;
+          al.ackedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          persistState();
+          setBanner('ok', 'Alert Acknowledged', `Acknowledged ${al.label} for ${al.studentName}.`);
+          renderAll();
+        },
+        setMentorNoteDraft(val) {
+          state.mentorNoteDraft = val;
+        },
+        submitMentorNote(ev) {
+          ev.preventDefault();
+          const text = state.mentorNoteDraft.trim();
+          if (!text) {
+            setBanner('err', 'Empty Note', 'Please type a message for Prof. Swathi S.');
+            renderAll();
+            return;
+          }
+          const ward = state.students.find((s) => s.usn === state.session.usn);
+          if (!ward) return;
+          state.mentorNotes.unshift({
+            id: `NOTE-${Date.now()}`,
+            usn: ward.usn,
+            studentName: ward.name,
+            parentName: ward.parentLogin.name,
+            message: text,
+            sentAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          });
+          state.mentorNoteDraft = '';
+          persistState();
+          setBanner('ok', 'Note Sent', 'Your message has been logged for Prof. Swathi S.');
+          renderAll();
+        },
+        copySnapshot() {
+          copyCreds(JSON.stringify({ students: state.students, alerts: state.alerts, mentorNotes: state.mentorNotes }, null, 2), 'JSON State');
+        },
+        resetAll() {
+          try {
+            localStorage.removeItem(STORAGE_KEY);
+          } catch (_e) {}
+          const keepSession = state.session;
+          state = buildInitialState();
+          state.session = keepSession;
+          syncAlerts(false);
+          setBanner('info', 'Demo Reset', 'Restored default SVIT ISE student records and alerts.');
+          renderAll();
+        },
+        openReport(usn) {
+          state.reportUsn = usn;
+          renderReport();
+        },
+        closeReport() {
+          state.reportUsn = null;
+          renderReport();
+        },
+        printReport() {
+          window.print();
+        },
+        copyText: copyCreds,
+        clearBanner
+      };
+
+      function renderHeader() {
+        const slot = document.getElementById('headerActions');
+        if (!state.session) {
+          slot.innerHTML = `<span class="text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-full">Role Login</span>`;
+          return;
+        }
+        const badgeTone =
+          state.session.role === 'admin'
+            ? 'bg-indigo-100 text-indigo-900 border-indigo-200'
+            : state.session.role === 'student'
+            ? 'bg-emerald-100 text-emerald-900 border-emerald-200'
+            : 'bg-amber-100 text-amber-900 border-amber-200';
+
+        slot.innerHTML = `
+          <span class="hidden md:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold border ${badgeTone}">
+            ${escapeHtml(state.session.role.toUpperCase())} · ${escapeHtml(state.session.userId)}
+          </span>
+          <button
+            type="button"
+            onclick="smsApp.logout()"
+            class="text-xs font-bold px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 cursor-pointer"
+          >
+            Sign Out
+          </button>
+        `;
+      }
+
+      function renderBanner() {
+        const slot = document.getElementById('bannerSlot');
+        if (!state.banner) {
+          slot.classList.add('hidden');
+          slot.innerHTML = '';
+          return;
+        }
+        const styles = {
+          ok: 'bg-emerald-50 border-emerald-200 text-emerald-950',
+          err: 'bg-rose-50 border-rose-200 text-rose-950',
+          warn: 'bg-amber-50 border-amber-300 text-amber-950',
+          info: 'bg-indigo-50 border-indigo-200 text-indigo-950'
+        };
+        slot.classList.remove('hidden');
+        slot.innerHTML = `
+          <div class="rounded-xl border px-4 py-3 flex items-start justify-between gap-3 ${styles[state.banner.tone] || styles.info}">
+            <div class="text-xs sm:text-sm">
+              <strong class="font-bold">${escapeHtml(state.banner.title)}:</strong>
+              <span>${escapeHtml(state.banner.text)}</span>
+            </div>
+            <button type="button" onclick="smsApp.clearBanner()" class="text-xs font-bold opacity-70 hover:opacity-100 cursor-pointer">✕</button>
+          </div>
+        `;
+      }
+
+      function renderReport() {
+        const modal = document.getElementById('reportModal');
+        const card = document.getElementById('reportModalCard');
+        if (!state.reportUsn) {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          card.innerHTML = '';
+          return;
+        }
+        const st = state.students.find((s) => s.usn === state.reportUsn);
+        if (!st) return;
+        const risks = detectRisks(st);
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        card.innerHTML = `
+          <div class="p-6 sm:p-8 space-y-5">
+            <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4">
+              <div>
+                <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-800">SVIT · Academic Progress &amp; Alert Statement</div>
+                <h3 class="text-xl font-extrabold text-slate-900 mt-1">${escapeHtml(st.name)} <span class="font-mono text-indigo-700">(${escapeHtml(st.usn)})</span></h3>
+                <p class="text-xs text-slate-600 mt-0.5">${escapeHtml(st.semester)} · ${escapeHtml(st.branch)} · Guide: ${escapeHtml(st.guide)}</p>
+              </div>
+              <div class="flex items-center gap-2 no-print">
+                <button type="button" onclick="smsApp.printReport()" class="text-xs font-bold px-3.5 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white cursor-pointer">
+                  Print / Save PDF
+                </button>
+                <button type="button" onclick="smsApp.closeReport()" class="text-xs font-bold px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">
+                  Close ✕
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center tabular-nums">
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                <div class="text-[11px] font-bold uppercase text-slate-500">Attendance</div>
+                <div class="text-xl font-extrabold mt-0.5 ${st.attendance < ATT_CUTOFF ? 'text-rose-700' : 'text-emerald-700'}">${escapeHtml(st.attendance)}%</div>
+              </div>
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                <div class="text-[11px] font-bold uppercase text-slate-500">Avg CIE / SEE</div>
+                <div class="text-base font-extrabold mt-1 text-slate-900">${escapeHtml(st.cieMarks)}/50 · ${escapeHtml(st.seeMarks)}/100</div>
+              </div>
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                <div class="text-[11px] font-bold uppercase text-slate-500">SGPA / CGPA</div>
+                <div class="text-base font-extrabold mt-1 text-indigo-900">${escapeHtml(st.sgpa)} / ${escapeHtml(st.cgpa)}</div>
+              </div>
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                <div class="text-[11px] font-bold uppercase text-slate-500">Result</div>
+                <div class="text-base font-extrabold mt-1 ${st.semesterStatus === 'Fail' ? 'text-rose-700' : 'text-emerald-700'}">${escapeHtml(st.semesterStatus)}</div>
+              </div>
+            </div>
+
+            ${
+              risks.length > 0
+                ? `<div class="rounded-xl bg-amber-50 border border-amber-300 p-3.5 text-xs text-amber-950 space-y-1">
+                    <div class="font-extrabold uppercase">Active Alerts</div>
+                    ${risks.map((r) => `<div>• <strong>${escapeHtml(r.label)}:</strong> ${escapeHtml(r.message)}</div>`).join('')}
+                  </div>`
+                : `<div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900 font-medium">No active risk alerts.</div>`
+            }
+
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-600">
+                    <th class="py-2 px-3">Code</th>
+                    <th class="py-2 px-3">Subject</th>
+                    <th class="py-2 px-3">Attendance</th>
+                    <th class="py-2 px-3">CIE</th>
+                    <th class="py-2 px-3">SEE</th>
+                    <th class="py-2 px-3">Grade</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${st.subjects
+                    .map(
+                      (s) => `
+                    <tr class="border-b border-slate-100 text-xs">
+                      <td class="py-2 px-3 font-mono font-semibold">${escapeHtml(s.code)}</td>
+                      <td class="py-2 px-3 font-medium text-slate-900">${escapeHtml(s.name)}</td>
+                      <td class="py-2 px-3 tabular-nums">${escapeHtml(s.attended)}/${escapeHtml(s.conducted)} (${escapeHtml(s.attendancePct)}%)</td>
+                      <td class="py-2 px-3 tabular-nums">${escapeHtml(s.cieMarks)}/50</td>
+                      <td class="py-2 px-3 tabular-nums">${escapeHtml(s.seeMarks)}/100</td>
+                      <td class="py-2 px-3 font-bold">${escapeHtml(s.grade)} (${escapeHtml(s.status)})</td>
+                    </tr>
+                  `
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderProgressBars(student) {
+        const attRows = student.subjects
+          .map((sub) => {
+            const pct = sub.attendancePct;
+            const low = pct < ATT_CUTOFF;
+            return `
+              <div class="space-y-1">
+                <div class="flex justify-between text-xs">
+                  <span class="font-bold text-slate-800">${escapeHtml(sub.code)} <span class="font-normal text-slate-500">· ${escapeHtml(sub.name)}</span></span>
+                  <span class="font-bold tabular-nums ${low ? 'text-rose-700' : 'text-emerald-700'}">${pct}%</span>
+                </div>
+                <div class="relative w-full h-3 rounded-full bg-slate-100 border border-slate-200/70">
+                  <div class="h-full rounded-full ${low ? 'bg-rose-500' : 'bg-emerald-600'}" style="width:${pct}%"></div>
+                  <div title="75% Cutoff" class="absolute top-[-3px] bottom-[-3px] w-0.5 bg-slate-900" style="left:75%"></div>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        const marksRows = student.subjects
+          .map((sub) => {
+            const ciePct = Math.round((sub.cieMarks / CIE_MAX) * 100);
+            const seePct = Math.round((sub.seeMarks / SEE_MAX) * 100);
+            const lowCie = ciePct < LOW_CIE_PCT;
+            return `
+              <div class="space-y-1.5 pb-2.5 border-b border-slate-100 last:border-b-0 last:pb-0">
+                <div class="flex justify-between text-xs">
+                  <span class="font-bold text-slate-800">${escapeHtml(sub.code)}</span>
+                  <span class="tabular-nums text-slate-700 font-semibold">
+                    CIE <strong class="${lowCie ? 'text-amber-700' : 'text-indigo-800'}">${sub.cieMarks}/50</strong> · SEE <strong class="text-slate-900">${sub.seeMarks}/100</strong>
+                  </span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <div class="text-[10px] text-slate-500 mb-0.5">CIE (${ciePct}%)</div>
+                    <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                      <div class="h-full ${lowCie ? 'bg-amber-500' : 'bg-indigo-600'}" style="width:${ciePct}%"></div>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="text-[10px] text-slate-500 mb-0.5">SEE (${seePct}%)</div>
+                    <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                      <div class="h-full ${sub.seeMarks < SEE_PASS ? 'bg-rose-500' : 'bg-sky-600'}" style="width:${seePct}%"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        return `
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3.5">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h4 class="text-sm font-extrabold text-slate-900">Subject Attendance vs. 75% Cutoff</h4>
+                  <p class="text-[11px] text-slate-500">Dark marker indicates the 75% attendance requirement.</p>
+                </div>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">75% Line</span>
+              </div>
+              <div class="space-y-3">${attRows}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3.5">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h4 class="text-sm font-extrabold text-slate-900">CIE &amp; SEE Progress Bars</h4>
+                  <p class="text-[11px] text-slate-500">CIE out of 50 (alert &lt;60%) and SEE out of 100 (pass ≥35).</p>
+                </div>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-900">SGPA ${escapeHtml(student.sgpa)}</span>
+              </div>
+              <div class="space-y-2.5">${marksRows}</div>
+            </div>
+          </div>
+        `;
+      }
+      function renderLoginView() {
+        const r = state.login.role;
+        const tabCls = (target) =>
+          r === target
+            ? 'bg-indigo-900 text-white shadow-sm'
+            : 'bg-slate-100 text-slate-700 hover:bg-slate-200';
+
+        const quickButtons = state.students
+          .map(
+            (st) => `
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <div>
+                <div class="font-bold text-slate-900">${escapeHtml(st.name)} <span class="font-mono text-indigo-700">(${escapeHtml(st.usn)})</span></div>
+                <div class="text-slate-600">
+                  Student: <code class="font-mono">${escapeHtml(st.studentLogin.id)}</code> / <code class="font-mono">${escapeHtml(st.studentLogin.password)}</code> ·
+                  Parent: <code class="font-mono">${escapeHtml(st.parentLogin.id)}</code> / <code class="font-mono">${escapeHtml(st.parentLogin.password)}</code>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="smsApp.quickFill('student','${escapeHtml(st.studentLogin.id)}','${escapeHtml(st.studentLogin.password)}')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold cursor-pointer">
+                  Student
+                </button>
+                <button type="button" onclick="smsApp.quickFill('parent','${escapeHtml(st.parentLogin.id)}','${escapeHtml(st.parentLogin.password)}')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold cursor-pointer">
+                  Parent
+                </button>
+              </div>
+            </div>
+          `
+          )
+          .join('');
+
+        return `
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-indigo-800">SVIT · ISE Java OOP Micro Project</p>
+                <h2 class="text-2xl font-extrabold text-slate-900 mt-1">Sign In to Portal</h2>
+                <p class="text-sm text-slate-600 mt-1">Choose a role tab and sign in with your ID and password.</p>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" onclick="smsApp.setLoginRole('admin')" class="py-2.5 px-2 rounded-xl text-xs font-bold transition cursor-pointer ${tabCls('admin')}">
+                  Admin
+                </button>
+                <button type="button" onclick="smsApp.setLoginRole('student')" class="py-2.5 px-2 rounded-xl text-xs font-bold transition cursor-pointer ${tabCls('student')}">
+                  Student
+                </button>
+                <button type="button" onclick="smsApp.setLoginRole('parent')" class="py-2.5 px-2 rounded-xl text-xs font-bold transition cursor-pointer ${tabCls('parent')}">
+                  Parent
+                </button>
+              </div>
+
+              <form onsubmit="smsApp.submitLogin(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">
+                    ${r === 'admin' ? 'Admin Email ID' : r === 'student' ? 'Student USN / Login ID' : 'Parent Email ID'}
+                  </label>
+                  <input
+                    type="text"
+                    value="${escapeHtml(state.login.userId)}"
+                    oninput="smsApp.setLoginField('userId', this.value)"
+                    placeholder="${r === 'admin' ? 'admin@svit.edu' : r === 'student' ? '1VA25IS066' : 'parent.068@svit.edu'}"
+                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-700 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Password</label>
+                  <input
+                    type="password"
+                    value="${escapeHtml(state.login.password)}"
+                    oninput="smsApp.setLoginField('password', this.value)"
+                    placeholder="Enter password"
+                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-700 focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  class="w-full py-3 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white font-bold text-sm shadow-sm transition cursor-pointer"
+                >
+                  Continue to ${r.charAt(0).toUpperCase() + r.slice(1)} Portal
+                </button>
+              </form>
+
+              <div class="pt-4 border-t border-slate-200 flex items-center justify-between gap-2 text-xs">
+                <span class="text-slate-600">Admin Demo: <code class="font-mono font-bold text-slate-900">admin@svit.edu / admin123</code></span>
+                <button type="button" onclick="smsApp.quickFill('admin','admin@svit.edu','admin123')" class="font-bold text-indigo-800 hover:underline cursor-pointer">
+                  Fill Admin
+                </button>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7 space-y-5">
+              <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+                <div>
+                  <h3 class="text-base font-extrabold text-slate-900">Quick-Fill Sample Student &amp; Parent Accounts</h3>
+                  <p class="text-xs text-slate-500">Tap Student or Parent to pre-fill credentials, then click Continue.</p>
+                </div>
+                <div class="space-y-2.5">${quickButtons}</div>
+              </div>
+
+              <div class="bg-indigo-950 text-white rounded-2xl p-6 space-y-2">
+                <div class="text-xs font-bold uppercase tracking-wider text-amber-300">Automated Parent Alert Rules</div>
+                <p class="text-xs sm:text-sm text-slate-200">
+                  Alerts trigger automatically when attendance is below <strong>75%</strong>, a subject or semester result is <strong>Fail</strong>, or internal CIE is below <strong>60% (&lt;30/50)</strong>.
+                </p>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderAdminView() {
+        const total = state.students.length;
+        const lowAttCnt = state.students.filter((s) => s.attendance < ATT_CUTOFF).length;
+        const riskCnt = state.students.filter((s) => detectRisks(s).length > 0).length;
+        const unreadCnt = state.alerts.filter((a) => !a.read).length;
+
+        const filtered = state.students.filter((s) => {
+          const q = state.search.trim().toLowerCase();
+          const hitText =
+            !q ||
+            s.name.toLowerCase().includes(q) ||
+            s.usn.toLowerCase().includes(q) ||
+            s.parentLogin.id.toLowerCase().includes(q);
+          const risks = detectRisks(s);
+          if (state.riskFilter === 'LOW_ATT') return hitText && s.attendance < ATT_CUTOFF;
+          if (state.riskFilter === 'RISK') return hitText && risks.length > 0;
+          if (state.riskFilter === 'OK') return hitText && risks.length === 0;
+          return hitText;
+        });
+
+        const editPanel =
+          state.editingUsn && state.editDraft
+            ? (() => {
+                const d = state.editDraft;
+                const live = recomputeStudent({
+                  ...(state.students.find((x) => x.usn === state.editingUsn) || {}),
+                  semesterStatus: d.semesterStatus,
+                  subjects: d.subjects
+                });
+                return `
+                  <div class="bg-white rounded-2xl border-2 border-indigo-700 shadow-lg p-6 space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                      <div>
+                        <span class="text-xs font-bold uppercase text-indigo-800">Edit Student &amp; Subject Scores</span>
+                        <h3 class="text-lg font-extrabold text-slate-900">${escapeHtml(d.name)} <span class="font-mono text-indigo-700">(${escapeHtml(state.editingUsn)})</span></h3>
+                      </div>
+                      <div class="flex items-center gap-3 text-xs bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl tabular-nums">
+                        <span>Att: <strong>${live.attendance}%</strong></span>
+                        <span>CIE: <strong>${live.cieMarks}/50</strong></span>
+                        <span>SEE: <strong>${live.seeMarks}/100</strong></span>
+                        <span>SGPA: <strong class="text-indigo-900">${live.sgpa}</strong></span>
+                      </div>
+                      <button type="button" onclick="smsApp.closeEdit()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">Close</button>
+                    </div>
+
+                    <form onsubmit="smsApp.saveEdit(event)" class="space-y-4">
+                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                          <label class="block text-xs font-bold text-slate-700 mb-1">Student Name</label>
+                          <input type="text" value="${escapeHtml(d.name)}" oninput="smsApp.setEditMeta('name', this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                        </div>
+                        <div>
+                          <label class="block text-xs font-bold text-slate-700 mb-1">Semester</label>
+                          <input type="text" value="${escapeHtml(d.semester)}" oninput="smsApp.setEditMeta('semester', this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                        </div>
+                        <div>
+                          <label class="block text-xs font-bold text-slate-700 mb-1">Pass / Fail Standing</label>
+                          <select onchange="smsApp.setEditMeta('semesterStatus', this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                            <option value="Pass" ${d.semesterStatus === 'Pass' ? 'selected' : ''}>Pass</option>
+                            <option value="Fail" ${d.semesterStatus === 'Fail' ? 'selected' : ''}>Fail</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-left border-collapse">
+                          <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-600">
+                              <th class="py-2 px-3">Course</th>
+                              <th class="py-2 px-3">Attended</th>
+                              <th class="py-2 px-3">Att %</th>
+                              <th class="py-2 px-3">CIE (/50)</th>
+                              <th class="py-2 px-3">SEE (/100)</th>
+                              <th class="py-2 px-3">Grade</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            ${d.subjects
+                              .map(
+                                (sub, idx) => `
+                              <tr class="border-b border-slate-100 text-xs">
+                                <td class="py-2 px-3 font-semibold text-slate-900"><span class="font-mono text-indigo-800">${escapeHtml(sub.code)}</span> · ${escapeHtml(sub.name)}</td>
+                                <td class="py-2 px-3 tabular-nums">
+                                  <input type="number" min="0" max="${sub.conducted}" value="${sub.attended}" onchange="smsApp.setEditSub(${idx},'attended',this.value)" class="w-16 rounded-lg border border-slate-300 px-2 py-1 text-xs" />
+                                  <span class="text-slate-500">/${sub.conducted}</span>
+                                </td>
+                                <td class="py-2 px-3 font-bold tabular-nums ${sub.attendancePct < ATT_CUTOFF ? 'text-rose-700' : 'text-emerald-700'}">${sub.attendancePct}%</td>
+                                <td class="py-2 px-3"><input type="number" min="0" max="50" value="${sub.cieMarks}" onchange="smsApp.setEditSub(${idx},'cieMarks',this.value)" class="w-16 rounded-lg border border-slate-300 px-2 py-1 text-xs tabular-nums" /></td>
+                                <td class="py-2 px-3"><input type="number" min="0" max="100" value="${sub.seeMarks}" onchange="smsApp.setEditSub(${idx},'seeMarks',this.value)" class="w-16 rounded-lg border border-slate-300 px-2 py-1 text-xs tabular-nums" /></td>
+                                <td class="py-2 px-3 font-bold">${escapeHtml(sub.grade)} (${escapeHtml(sub.status)})</td>
+                              </tr>
+                            `
+                              )
+                              .join('')}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
+                        <div>
+                          <label class="block text-xs font-bold text-slate-700 mb-1">Student Password</label>
+                          <input type="text" value="${escapeHtml(d.studentPassword)}" oninput="smsApp.setEditMeta('studentPassword', this.value)" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-mono" />
+                        </div>
+                        <div>
+                          <label class="block text-xs font-bold text-slate-700 mb-1">Parent Login ID</label>
+                          <input type="text" value="${escapeHtml(d.parentId)}" oninput="smsApp.setEditMeta('parentId', this.value)" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-mono" />
+                        </div>
+                        <div>
+                          <label class="block text-xs font-bold text-slate-700 mb-1">Parent Password</label>
+                          <input type="text" value="${escapeHtml(d.parentPassword)}" oninput="smsApp.setEditMeta('parentPassword', this.value)" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-mono" />
+                        </div>
+                      </div>
+
+                      <div class="flex justify-end gap-2">
+                        <button type="button" onclick="smsApp.closeEdit()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">Cancel</button>
+                        <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-bold cursor-pointer">Save &amp; Sync Alerts</button>
+                      </div>
+                    </form>
+                  </div>
+                `;
+              })()
+            : '';
+
+        const addTab = `
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+            <h3 class="text-lg font-extrabold text-slate-900 mb-1">Add New Student &amp; Credentials</h3>
+            <p class="text-xs text-slate-500 mb-5">Leave passwords blank to auto-generate from USN.</p>
+            <form onsubmit="smsApp.submitAddStudent(event)" class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">USN *</label>
+                  <input type="text" value="${escapeHtml(state.addDraft.usn)}" oninput="smsApp.setAddField('usn', this.value)" placeholder="1VA25IS069" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono uppercase" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Student Name *</label>
+                  <input type="text" value="${escapeHtml(state.addDraft.name)}" oninput="smsApp.setAddField('name', this.value)" placeholder="Full Name" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Semester</label>
+                  <input type="text" value="${escapeHtml(state.addDraft.semester)}" oninput="smsApp.setAddField('semester', this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Attendance %</label>
+                  <input type="number" min="0" max="100" value="${escapeHtml(state.addDraft.attendance)}" oninput="smsApp.setAddField('attendance', this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tabular-nums" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">CIE (/50)</label>
+                  <input type="number" min="0" max="50" value="${escapeHtml(state.addDraft.cieMarks)}" oninput="smsApp.setAddField('cieMarks', this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tabular-nums" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">SEE (/100)</label>
+                  <input type="number" min="0" max="100" value="${escapeHtml(state.addDraft.seeMarks)}" oninput="smsApp.setAddField('seeMarks', this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tabular-nums" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Status</label>
+                  <select onchange="smsApp.setAddField('semesterStatus', this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                    <option value="Pass" ${state.addDraft.semesterStatus === 'Pass' ? 'selected' : ''}>Pass</option>
+                    <option value="Fail" ${state.addDraft.semesterStatus === 'Fail' ? 'selected' : ''}>Fail</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Parent Name</label>
+                  <input type="text" value="${escapeHtml(state.addDraft.parentName)}" oninput="smsApp.setAddField('parentName', this.value)" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Parent Login Email</label>
+                  <input type="text" value="${escapeHtml(state.addDraft.parentEmail)}" oninput="smsApp.setAddField('parentEmail', this.value)" placeholder="parent.069@svit.edu" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-mono" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Parent Phone</label>
+                  <input type="text" value="${escapeHtml(state.addDraft.parentPhone)}" oninput="smsApp.setAddField('parentPhone', this.value)" placeholder="+91 98450 30000" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Student Password (Optional)</label>
+                  <input type="text" value="${escapeHtml(state.addDraft.studentPassword)}" oninput="smsApp.setAddField('studentPassword', this.value)" placeholder="Auto: stuXXX" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Parent Password (Optional)</label>
+                  <input type="text" value="${escapeHtml(state.addDraft.parentPassword)}" oninput="smsApp.setAddField('parentPassword', this.value)" placeholder="Auto: parXXX" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono" />
+                </div>
+              </div>
+
+              <div class="flex justify-end">
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs sm:text-sm font-bold cursor-pointer">
+                  Create Student &amp; Parent Accounts
+                </button>
+              </div>
+            </form>
+          </div>
+        `;
+
+        const alertsTab = `
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+            <h3 class="text-lg font-extrabold text-slate-900">Alert Dispatch &amp; Parent Notes</h3>
+            ${
+              state.alerts.length > 0
+                ? state.alerts
+                    .map(
+                      (al) => `
+                  <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div class="space-y-1">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950">${escapeHtml(al.label)}</span>
+                        <span class="text-xs font-bold text-slate-900">${escapeHtml(al.studentName)} <span class="font-mono text-indigo-800">(${escapeHtml(al.usn)})</span></span>
+                        <span class="text-xs text-slate-500">· ${escapeHtml(al.time)}</span>
+                      </div>
+                      <p class="text-xs sm:text-sm text-slate-800">"${escapeHtml(al.message)}"</p>
+                      <div class="text-xs text-slate-600">
+                        Parent: <strong>${escapeHtml(al.parentName)}</strong> · ${escapeHtml(al.dispatchLog)} ·
+                        ${al.acked ? `<span class="text-emerald-700 font-bold">Acknowledged (${escapeHtml(al.ackedAt)})</span>` : '<span class="text-rose-700 font-semibold">Pending Ack</span>'}
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                      <button type="button" onclick="smsApp.dispatchChannel('${escapeHtml(al.id)}','Email')" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 text-indigo-900 border border-indigo-200 cursor-pointer">Email</button>
+                      <button type="button" onclick="smsApp.dispatchChannel('${escapeHtml(al.id)}','WhatsApp')" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">WhatsApp</button>
+                    </div>
+                  </div>
+                `
+                    )
+                    .join('')
+                : '<p class="text-sm text-slate-500">No active alerts.</p>'
+            }
+
+            <div class="pt-4 border-t border-slate-200 space-y-2">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-600">Parent Messages to Prof. Swathi S (${state.mentorNotes.length})</h4>
+              ${
+                state.mentorNotes.length > 0
+                  ? state.mentorNotes
+                      .map(
+                        (n) => `
+                    <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs">
+                      <div class="flex justify-between font-semibold text-slate-800">
+                        <span>${escapeHtml(n.parentName)} · ${escapeHtml(n.studentName)} (${escapeHtml(n.usn)})</span>
+                        <span class="text-slate-500">${escapeHtml(n.sentAt)}</span>
+                      </div>
+                      <p class="text-slate-700 mt-1">${escapeHtml(n.message)}</p>
+                    </div>
+                  `
+                      )
+                      .join('')
+                  : '<p class="text-xs text-slate-500">No parent notes submitted yet.</p>'
+              }
+            </div>
+          </div>
+        `;
+
+        const exportTab = `
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+            <h3 class="text-lg font-extrabold text-slate-900">State Export &amp; Reset</h3>
+            <p class="text-xs sm:text-sm text-slate-600">Changes persist automatically in your browser. Copy the JSON state or reset back to initial demo data.</p>
+            <div class="flex flex-wrap gap-3">
+              <button type="button" onclick="smsApp.copySnapshot()" class="px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-bold cursor-pointer">Copy JSON State</button>
+              <button type="button" onclick="smsApp.resetAll()" class="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-bold cursor-pointer">Reset Default Demo Data</button>
+            </div>
+          </div>
+        `;
+
+        const navCls = (t) =>
+          state.adminTab === t ? 'bg-indigo-900 text-white' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200';
+
+        return `
+          <div class="space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-indigo-800">Admin Workbench</p>
+                <h2 class="text-2xl font-extrabold text-slate-900">Student Records, Credentials &amp; Alerts</h2>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="smsApp.setAdminTab('roster')" class="text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer ${navCls('roster')}">Roster (${total})</button>
+                <button type="button" onclick="smsApp.setAdminTab('add')" class="text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer ${navCls('add')}">+ Add Student</button>
+                <button type="button" onclick="smsApp.setAdminTab('alerts')" class="text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer ${navCls('alerts')}">Alerts (${state.alerts.length})</button>
+                <button type="button" onclick="smsApp.setAdminTab('export')" class="text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer ${navCls('export')}">Export / Reset</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                <div class="text-xs font-semibold text-slate-500">Total Students</div>
+                <div class="text-2xl font-extrabold text-slate-900 mt-1">${total}</div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                <div class="text-xs font-semibold text-slate-500">Attendance &lt; 75%</div>
+                <div class="text-2xl font-extrabold text-rose-700 mt-1">${lowAttCnt}</div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                <div class="text-xs font-semibold text-slate-500">Students With Alerts</div>
+                <div class="text-2xl font-extrabold text-amber-700 mt-1">${riskCnt}</div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                <div class="text-xs font-semibold text-slate-500">Unread Alerts</div>
+                <div class="text-2xl font-extrabold text-indigo-900 mt-1">${unreadCnt}</div>
+              </div>
+            </div>
+
+            ${editPanel}
+
+            ${
+              state.adminTab === 'add'
+                ? addTab
+                : state.adminTab === 'alerts'
+                ? alertsTab
+                : state.adminTab === 'export'
+                ? exportTab
+                : `<div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="p-5 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                      <h3 class="text-base font-extrabold text-slate-900">Student Roster &amp; Login Credentials</h3>
+                      <div class="flex flex-wrap gap-2">
+                        <select onchange="smsApp.setRiskFilter(this.value)" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">
+                          <option value="ALL" ${state.riskFilter === 'ALL' ? 'selected' : ''}>All Standing</option>
+                          <option value="LOW_ATT" ${state.riskFilter === 'LOW_ATT' ? 'selected' : ''}>Attendance &lt;75%</option>
+                          <option value="RISK" ${state.riskFilter === 'RISK' ? 'selected' : ''}>Has Alerts</option>
+                          <option value="OK" ${state.riskFilter === 'OK' ? 'selected' : ''}>Good Standing</option>
+                        </select>
+                        <input type="text" value="${escapeHtml(state.search)}" oninput="smsApp.setSearch(this.value)" placeholder="Search USN, name, parent..." class="rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm w-full sm:w-56" />
+                      </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                      <table class="w-full text-left border-collapse">
+                        <thead>
+                          <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-600">
+                            <th class="py-3 px-4">Student</th>
+                            <th class="py-3 px-4">Metrics</th>
+                            <th class="py-3 px-4">Status</th>
+                            <th class="py-3 px-4">Credentials</th>
+                            <th class="py-3 px-4 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          ${
+                            filtered.length > 0
+                              ? filtered
+                                  .map((st) => {
+                                    const risks = detectRisks(st);
+                                    const lowA = st.attendance < ATT_CUTOFF;
+                                    const fail = st.semesterStatus === 'Fail';
+                                    return `
+                                      <tr class="border-b border-slate-100 hover:bg-slate-50/80">
+                                        <td class="py-3.5 px-4 align-top">
+                                          <div class="font-bold text-sm text-slate-900">${escapeHtml(st.name)}</div>
+                                          <div class="text-xs font-mono font-semibold text-indigo-800">${escapeHtml(st.usn)}</div>
+                                          <div class="text-xs text-slate-500">${escapeHtml(st.semester)}</div>
+                                        </td>
+                                        <td class="py-3.5 px-4 align-top text-xs tabular-nums">
+                                          <span class="px-2 py-0.5 rounded-full font-bold ${lowA ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">${st.attendance}%</span>
+                                          <div class="text-slate-700 mt-1">CIE ${st.cieMarks}/50 · SEE ${st.seeMarks}/100</div>
+                                          <div class="font-semibold text-indigo-900 mt-0.5">SGPA ${st.sgpa} · CGPA ${st.cgpa}</div>
+                                        </td>
+                                        <td class="py-3.5 px-4 align-top text-xs">
+                                          <span class="px-2.5 py-0.5 rounded-full font-bold ${fail ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">${escapeHtml(st.semesterStatus)}</span>
+                                          ${risks.map((rk) => `<div class="mt-1 text-[11px] font-semibold text-amber-950 bg-amber-100 px-2 py-0.5 rounded">${escapeHtml(rk.label)}</div>`).join('')}
+                                        </td>
+                                        <td class="py-3.5 px-4 align-top text-xs space-y-1">
+                                          <div class="flex items-center gap-1.5">
+                                            <span class="font-bold text-emerald-800">S:</span>
+                                            <code class="bg-slate-100 px-1.5 py-0.5 rounded">${escapeHtml(st.studentLogin.id)} / ${escapeHtml(st.studentLogin.password)}</code>
+                                            <button type="button" onclick="smsApp.copyText('${escapeHtml(st.studentLogin.id)} / ${escapeHtml(st.studentLogin.password)}','Student')" class="text-indigo-700 font-bold hover:underline cursor-pointer">Copy</button>
+                                          </div>
+                                          <div class="flex items-center gap-1.5">
+                                            <span class="font-bold text-amber-800">P:</span>
+                                            <code class="bg-slate-100 px-1.5 py-0.5 rounded">${escapeHtml(st.parentLogin.id)} / ${escapeHtml(st.parentLogin.password)}</code>
+                                            <button type="button" onclick="smsApp.copyText('${escapeHtml(st.parentLogin.id)} / ${escapeHtml(st.parentLogin.password)}','Parent')" class="text-indigo-700 font-bold hover:underline cursor-pointer">Copy</button>
+                                          </div>
+                                        </td>
+                                        <td class="py-3.5 px-4 align-top text-right space-y-1">
+                                          <button type="button" onclick="smsApp.openEdit('${escapeHtml(st.usn)}')" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 cursor-pointer block ml-auto">Edit</button>
+                                          <button type="button" onclick="smsApp.openReport('${escapeHtml(st.usn)}')" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer block ml-auto">Report</button>
+                                        </td>
+                                      </tr>
+                                    `;
+                                  })
+                                  .join('')
+                              : `<tr><td colspan="5" class="py-8 text-center text-sm text-slate-500">No matching student records.</td></tr>`
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>`
+            }
+          </div>
+        `;
+      }
+
+      function renderStudentView() {
+        const st = state.students.find((s) => s.usn === state.session.usn);
+        if (!st) return `<div class="bg-white rounded-2xl border border-rose-200 p-6 text-sm text-rose-800">Student record not found.</div>`;
+        const risks = detectRisks(st);
+        const lowA = st.attendance < ATT_CUTOFF;
+        const fail = st.semesterStatus === 'Fail';
+
+        return `
+          <div class="space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">Student Portal</span>
+                <h2 class="text-2xl font-extrabold text-slate-900 mt-1">${escapeHtml(st.name)}</h2>
+                <p class="text-xs sm:text-sm text-slate-600 mt-0.5">USN: <strong class="font-mono text-indigo-800">${escapeHtml(st.usn)}</strong> · ${escapeHtml(st.semester)} · Guide: <strong>${escapeHtml(st.guide)}</strong></p>
+              </div>
+              <button type="button" onclick="smsApp.openReport('${escapeHtml(st.usn)}')" class="text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white cursor-pointer self-start sm:self-auto">
+                Printable Report Card
+              </button>
+            </div>
+
+            ${
+              risks.length > 0
+                ? `<div class="rounded-2xl bg-amber-50 border border-amber-300 p-4 space-y-1 text-xs sm:text-sm text-amber-950">
+                    <div class="font-extrabold uppercase text-xs">Academic Notices</div>
+                    ${risks.map((r) => `<div>• <strong>${escapeHtml(r.label)}:</strong> ${escapeHtml(r.message)}</div>`).join('')}
+                  </div>`
+                : ''
+            }
+
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="text-xs font-bold uppercase text-slate-500">Attendance</div>
+                <div class="text-3xl font-extrabold mt-1.5 ${lowA ? 'text-rose-700' : 'text-emerald-700'}">${st.attendance}%</div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="text-xs font-bold uppercase text-slate-500">CIE / SEE Avg</div>
+                <div class="text-xl font-extrabold mt-2 text-slate-900">${st.cieMarks}/50 · ${st.seeMarks}/100</div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="text-xs font-bold uppercase text-slate-500">SGPA / CGPA</div>
+                <div class="text-xl font-extrabold mt-2 text-indigo-900">${st.sgpa} · ${st.cgpa}</div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="text-xs font-bold uppercase text-slate-500">Result</div>
+                <div class="mt-2"><span class="px-3 py-1 rounded-full text-sm font-extrabold ${fail ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">${escapeHtml(st.semesterStatus)}</span></div>
+              </div>
+            </div>
+
+            ${renderProgressBars(st)}
+
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div class="p-5 border-b border-slate-200"><h3 class="text-base font-extrabold text-slate-900">Subject-Wise Records</h3></div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-600">
+                      <th class="py-3 px-4">Code</th>
+                      <th class="py-3 px-4">Subject</th>
+                      <th class="py-3 px-4">Att %</th>
+                      <th class="py-3 px-4">CIE</th>
+                      <th class="py-3 px-4">SEE</th>
+                      <th class="py-3 px-4">Grade</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${st.subjects
+                      .map(
+                        (sub) => `
+                      <tr class="border-b border-slate-100 text-xs sm:text-sm">
+                        <td class="py-3 px-4 font-mono font-bold text-indigo-800">${escapeHtml(sub.code)}</td>
+                        <td class="py-3 px-4 font-semibold text-slate-900">${escapeHtml(sub.name)}</td>
+                        <td class="py-3 px-4 font-bold tabular-nums ${sub.attendancePct < ATT_CUTOFF ? 'text-rose-700' : 'text-emerald-700'}">${sub.attendancePct}%</td>
+                        <td class="py-3 px-4 tabular-nums">${sub.cieMarks}/50</td>
+                        <td class="py-3 px-4 tabular-nums">${sub.seeMarks}/100</td>
+                        <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full text-xs font-bold ${sub.status === 'Pass' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${escapeHtml(sub.grade)} · ${escapeHtml(sub.status)}</span></td>
+                      </tr>
+                    `
+                      )
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderParentView() {
+        const ward = state.students.find((s) => s.usn === state.session.usn);
+        if (!ward) return `<div class="bg-white rounded-2xl border border-rose-200 p-6 text-sm text-rose-800">Ward record not found.</div>`;
+        const wardAlerts = state.alerts.filter((a) => a.usn === ward.usn);
+        const lowA = ward.attendance < ATT_CUTOFF;
+        const fail = ward.semesterStatus === 'Fail';
+
+        const subNav = (t) =>
+          state.parentTab === t ? 'bg-amber-900 text-white' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200';
+
+        const alertCardsHtml =
+          wardAlerts.length > 0
+            ? wardAlerts
+                .map(
+                  (al) => `
+                <div class="rounded-xl border border-amber-300 bg-amber-50/70 p-4 space-y-2.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950">${escapeHtml(al.label)}</span>
+                    <span class="text-xs font-bold ${al.acked ? 'text-emerald-700' : 'text-rose-700'}">
+                      ${al.acked ? `Acknowledged (${escapeHtml(al.ackedAt)})` : 'Action Needed'}
+                    </span>
+                  </div>
+                  <p class="text-xs sm:text-sm font-medium text-slate-900 bg-white border-l-4 border-amber-500 rounded-r-lg p-3">"${escapeHtml(al.message)}"</p>
+                  <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="text-slate-600">${escapeHtml(al.dispatchLog)}</span>
+                    <div class="flex items-center gap-2">
+                      ${
+                        !al.acked
+                          ? `<button type="button" onclick="smsApp.ackAlert('${escapeHtml(al.id)}')" class="px-3.5 py-1.5 rounded-lg bg-amber-900 hover:bg-amber-800 text-white font-bold cursor-pointer">Acknowledge Alert</button>`
+                          : ''
+                      }
+                    </div>
+                  </div>
+                </div>
+              `
+                )
+                .join('')
+            : `<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs sm:text-sm text-emerald-900 font-medium">No active risk alerts for ${escapeHtml(ward.name)}.</div>`;
+
+        return `
+          <div class="space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-amber-900">Parent Portal</span>
+                <h2 class="text-2xl font-extrabold text-slate-900 mt-1">Ward: ${escapeHtml(ward.name)} <span class="font-mono text-indigo-800">(${escapeHtml(ward.usn)})</span></h2>
+                <p class="text-xs sm:text-sm text-slate-600 mt-0.5">Parent: <strong>${escapeHtml(ward.parentLogin.name)}</strong> · ${escapeHtml(ward.semester)} · Guide: <strong>${escapeHtml(ward.guide)}</strong></p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="smsApp.setParentTab('overview')" class="text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer ${subNav('overview')}">Overview</button>
+                <button type="button" onclick="smsApp.setParentTab('alerts')" class="text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer ${subNav('alerts')}">Alerts (${wardAlerts.length})</button>
+                <button type="button" onclick="smsApp.setParentTab('mentor')" class="text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer ${subNav('mentor')}">Message Guide</button>
+                <button type="button" onclick="smsApp.openReport('${escapeHtml(ward.usn)}')" class="text-xs font-bold px-3.5 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white cursor-pointer">Report</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="text-xs font-bold uppercase text-slate-500">Attendance</div>
+                <div class="text-3xl font-extrabold mt-1.5 ${lowA ? 'text-rose-700' : 'text-emerald-700'}">${ward.attendance}%</div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="text-xs font-bold uppercase text-slate-500">CIE / SEE Avg</div>
+                <div class="text-xl font-extrabold mt-2 text-slate-900">${ward.cieMarks}/50 · ${ward.seeMarks}/100</div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="text-xs font-bold uppercase text-slate-500">SGPA / CGPA</div>
+                <div class="text-xl font-extrabold mt-2 text-indigo-900">${ward.sgpa} · ${ward.cgpa}</div>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="text-xs font-bold uppercase text-slate-500">Result</div>
+                <div class="mt-2"><span class="px-3 py-1 rounded-full text-sm font-extrabold ${fail ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">${escapeHtml(ward.semesterStatus)}</span></div>
+              </div>
+            </div>
+
+            ${
+              state.parentTab === 'alerts'
+                ? `<div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+                    <h3 class="text-base font-extrabold text-slate-900">Automated Academic Alerts</h3>
+                    <div class="space-y-3">${alertCardsHtml}</div>
+                  </div>`
+                : state.parentTab === 'mentor'
+                ? `<div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+                    <h3 class="text-base font-extrabold text-slate-900">Message Prof. Swathi S</h3>
+                    <form onsubmit="smsApp.submitMentorNote(event)" class="space-y-3">
+                      <textarea rows="3" value="${escapeHtml(state.mentorNoteDraft)}" oninput="smsApp.setMentorNoteDraft(this.value)" placeholder="Write a note regarding ${escapeHtml(ward.name)}..." class="w-full rounded-xl border border-slate-300 p-3 text-sm">${escapeHtml(state.mentorNoteDraft)}</textarea>
+                      <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs sm:text-sm font-bold cursor-pointer">Send Note</button>
+                    </form>
+                  </div>`
+                : `<div class="space-y-6">
+                    ${renderProgressBars(ward)}
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-3">
+                      <h3 class="text-base font-extrabold text-slate-900">Parent Alerts (${wardAlerts.length})</h3>
+                      ${alertCardsHtml}
+                    </div>
+                  </div>`
+            }
+          </div>
+        `;
+      }
+
+      function renderAll() {
+        renderHeader();
+        renderBanner();
+        renderReport();
+        const main = document.getElementById('mainSlot');
+        if (!state.session) {
+          main.innerHTML = renderLoginView();
+          return;
+        }
+        if (state.session.role === 'admin') {
+          main.innerHTML = renderAdminView();
+        } else if (state.session.role === 'student') {
+          main.innerHTML = renderStudentView();
+        } else {
+          main.innerHTML = renderParentView();
+        }
+      }
+
+      restoreState();
+      syncAlerts(false);
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
